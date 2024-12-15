@@ -1,3 +1,5 @@
+#include "stone.h"
+
 #include <charconv>
 #include <cassert>
 #include <cstdint>
@@ -6,46 +8,12 @@
 #include <string_view>
 #include <unordered_map>
 
-class Stone
-{
-public:
-    /** The initial number value for this stone. */
-    Stone(uint64_t number);
-
-    /** Perform an iteration of a blink.
-     * @return The number of new children stones after the blink (one or two).
-     */
-    int blink();
-    void print_leaves() const;
-    void print_levels() const;
-
-private:
-    Stone* get_or_create_child(uint64_t number);
-    Stone* get_or_create_child(std::string_view name);
-    int blink(uint64_t this_level);
-    void print_leaves(uint64_t this_level) const;
-
-private:
-    uint64_t number_;
-    std::string name_;
-
-    Stone *child1_;
-    Stone *child2_;
-
-    // Each index represents the number of children, starting at 0 is self.
-    std::vector<uint64_t> num_children_per_level;
-    static std::unordered_map<uint64_t, Stone*> memoized_stones;
-};
-
 
 std::unordered_map<uint64_t, Stone*> Stone::memoized_stones{};
-
 
 Stone::Stone(uint64_t number)
   : number_{number}
   , name_{std::to_string(number_)}
-  , child1_{nullptr}
-  , child2_{nullptr}
 {
     num_children_per_level.push_back(1);
 }
@@ -79,7 +47,7 @@ Stone::get_or_create_child(std::string_view name)
     return get_or_create_child(child_number);
 }
 
-int
+uint128_t
 Stone::blink(uint64_t this_level)
 {
     bool const am_leaf = this_level == 0;
@@ -97,7 +65,7 @@ Stone::blink(uint64_t this_level)
             return 1;
         } else if (name_.length() % 2 != 0) {
             auto const new_number = number_ * 2024;
-            assert(new_number > number_); // Detect overflow.
+            assert(new_number >= number_); // Detect overflow.
             child1_ = get_or_create_child(new_number);
             num_children_per_level.push_back(1);
             return 1;
@@ -127,74 +95,9 @@ Stone::blink(uint64_t this_level)
 
 }
 
-int
+uint128_t
 Stone::blink()
 {
     return blink(num_children_per_level.size());
 }
 
-void
-Stone::print_leaves(uint64_t this_level) const
-{
-    if (this_level == 1) {
-        std::cout << name_ << " ";
-    } else {
-        assert(child1_ != nullptr);
-        child1_->print_leaves(this_level - 1);
-        if (child2_ != nullptr) {
-            child2_->print_leaves(this_level - 1);
-        }
-    }
-}
-
-void
-Stone::print_leaves() const
-{
-    print_leaves(num_children_per_level.size());
-}
-
-void
-Stone::print_levels() const
-{
-    for (auto num_children: num_children_per_level) {
-        std::cout << num_children << std::endl;
-    }
-}
-
-int
-main(int argc, char* argv[])
-{
-    if (argc <= 2) {
-        std::cerr << "stone <num_blinks> [<stone_name>...]" << std::endl;
-        return 1;
-    }
-    std::vector<Stone*> stones;
-    uint64_t num_blinks{0};
-    auto ret = std::from_chars(argv[1], argv[1] + strlen(argv[1]), num_blinks);
-    if (ret.ec != std::errc()) {
-        std::cerr << "Could not convert num blinks " << argv[1] << " to an integer." << std::endl;
-        return 1;
-    }
-
-    for (int i = 2; i < argc; ++i) {
-        std::string_view stone_name{argv[i]};
-        uint64_t stone_number{0};
-        auto ret = std::from_chars(stone_name.data(), stone_name.data() + stone_name.length(), stone_number);
-        if (ret.ec != std::errc()) {
-            std::cerr << "Could not convert input " << stone_name << " to an integer." << std::endl;
-            return 1;
-        }
-        stones.push_back(new Stone{stone_number});
-    }
-
-    uint64_t new_stones_this_blink{stones.size()};
-    for (int i = 0; i < num_blinks; ++i) {
-        std::cout << i << ": " << new_stones_this_blink << std::endl;
-        new_stones_this_blink = 0;
-        for (auto &stone: stones) {
-            new_stones_this_blink += stone->blink();
-        }
-    }
-    std::cout << num_blinks << ": " << new_stones_this_blink << std::endl;
-    return 0;
-}
